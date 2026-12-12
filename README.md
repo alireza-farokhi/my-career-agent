@@ -33,6 +33,10 @@ In Cloudflare Workers Builds, set the production branch to `main`, the build com
 
 Configure the auth bindings for the hosted Worker. Preview deployments need their own database and deploy configuration before enabling previews.
 
+Set `TURNSTILE_SITE_KEY` as a build variable and `TURNSTILE_SECRET` as a Worker runtime secret. The site key enables verification for account creation, CV uploads, and match requests. Register the deployed hostname on the Turnstile widget and use that same origin for `BETTER_AUTH_URL`. The production deploy command stops before running migrations if the site key is absent.
+
+For local development without Turnstile, leave `TURNSTILE_SITE_KEY` unset. To exercise a widget locally, start Vite with a site key registered for the local hostname and put its corresponding secret in the gitignored `.dev.vars` file.
+
 ## Security checks
 
 Run `npm run test:security` to build and test the Worker with isolated local D1 and Durable Objects. The suite uses generated test credentials and denies outbound requests. See the [deployment security checks](docs/security-checks.md) for controls that require a Cloudflare environment.

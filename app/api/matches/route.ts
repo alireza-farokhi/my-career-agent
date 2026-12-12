@@ -1,8 +1,9 @@
 import { env } from "cloudflare:workers";
 import { hiringMarkets, rerankVacancies, shortlistVacancies, type MatchInput } from "@/lib/matching";
 import { getVacancies } from "@/lib/vacancies";
+import { checkTurnstile, type TurnstileBindings } from "@/lib/turnstile";
 
-type Bindings = { AI: Ai; DB: D1Database; MATCH_LIMIT: RateLimit };
+type Bindings = TurnstileBindings & { AI: Ai; DB: D1Database; MATCH_LIMIT: RateLimit };
 
 function json(body: unknown, status = 200) {
   return Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
@@ -19,6 +20,8 @@ export async function POST(request: Request) {
   const bindings = env as Bindings;
   const { success } = await bindings.MATCH_LIMIT.limit({ key: request.headers.get("CF-Connecting-IP") ?? "unknown-client" });
   if (!success) return problem("Too many match requests. Try again in a minute.", 429);
+  const rejected = await checkTurnstile(request, "match", bindings);
+  if (rejected) return rejected;
 
   const reader = request.body.getReader();
   const decoder = new TextDecoder();

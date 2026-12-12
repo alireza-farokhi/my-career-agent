@@ -14,13 +14,14 @@ const build = resolve(".cloudflare/output/v1/workers/default");
 const bundle = resolve(build, "bundle");
 let worker;
 let db;
+let runtimeOptions;
 
 before(async () => {
   const config = JSON.parse(await readFile(resolve(build, "worker.config.json"), "utf8"));
   const rateLimits = Object.fromEntries(Object.entries(config.env)
     .filter(([, binding]) => binding.type === "rate-limit")
     .map(([name, { namespace, simple }]) => [name, { namespace_id: namespace, simple }]));
-  worker = new Miniflare(convertV4MiniflareOptions({
+  runtimeOptions = {
     name: config.name,
     modulesRoot: bundle,
     modules: ["index.js", ...globSync("**/*.js", { cwd: bundle }).filter((name) => name !== "index.js")]
@@ -33,7 +34,8 @@ before(async () => {
     ratelimits: rateLimits,
     bindings: { BETTER_AUTH_SECRET: randomBytes(32).toString("hex"), BETTER_AUTH_URL: origin },
     outboundService: () => new Response("External calls are disabled in security tests.", { status: 503 }),
-  }));
+  };
+  worker = new Miniflare(convertV4MiniflareOptions(runtimeOptions));
   db = await worker.getD1Database("DB");
   for (const file of globSync("migrations/*.sql").sort()) {
     const sql = await readFile(file, "utf8");
@@ -159,4 +161,40 @@ test("rejects oversized matching and profile request bodies", async () => {
   assert.equal((await jsonRequest("/api/matches", body, { headers: { "cf-connecting-ip": "192.0.2.8" } })).status, 413);
   const { cookie } = await signup("body-limit", "192.0.2.9");
   assert.equal((await candidateChange(cookie, { ...body, action: "profile" })).status, 413);
+});
+
+test("gates signup, CV extraction and matching with Turnstile when configured", async () => {
+  const redeemed = new Set();
+  let checks = 0;
+  await worker.setOptions(convertV4MiniflareOptions({
+    ...runtimeOptions,
+    bindings: { ...runtimeOptions.bindings, TURNSTILE_SITE_KEY: "test-site", TURNSTILE_SECRET: "test-secret" },
+    outboundService: async (verification) => {
+      assert.equal(verification.url, "https://challenges.cloudflare.com/turnstile/v0/siteverify");
+      assert.equal(verification.method, "POST");
+      checks++;
+      const token = new URLSearchParams(await verification.text()).get("response");
+      if (token === "unavailable") return new Response(null, { status: 503 });
+      if (token === "expired" || redeemed.has(token)) return Response.json({ success: false });
+      redeemed.add(token);
+      return Response.json({
+        success: true, action: token === "wrong-action" ? "match" : "cv_upload",
+        hostname: token === "wrong-host" ? "elsewhere.test" : new URL(origin).hostname,
+      });
+    },
+  }));
+  assert.equal((await jsonRequest("/api/auth/sign-up/email", {})).status, 403);
+  assert.equal((await jsonRequest("/api/matches", candidate)).status, 403);
+  const upload = (token, ip) => request("/api/cv/extract", {
+    method: "POST",
+    headers: { "cf-connecting-ip": ip, ...(token && { "x-turnstile-token": token }) },
+  });
+  assert.equal((await upload(null, "192.0.2.30")).status, 403);
+  assert.equal(checks, 0);
+  assert.equal((await upload("wrong-action", "192.0.2.30")).status, 403);
+  assert.equal((await upload("wrong-host", "192.0.2.30")).status, 403);
+  assert.equal((await upload("expired", "192.0.2.30")).status, 403);
+  assert.equal((await upload("unavailable", "192.0.2.30")).status, 503);
+  assert.equal((await upload("valid", "192.0.2.31")).status, 415);
+  assert.equal((await upload("valid", "192.0.2.31")).status, 403);
 });

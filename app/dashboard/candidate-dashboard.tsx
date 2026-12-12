@@ -8,6 +8,7 @@ import type { CandidateProfile, SavedVacancy } from "@/lib/candidate";
 import { uploadCv } from "@/lib/cv-client";
 import { profileForMatching } from "@/lib/cv-profile";
 import { CvProfileEditor } from "./cv-profile-editor";
+import { useTurnstile } from "../turnstile-challenge";
 
 const markets = ["UK", "Europe", "US", "Canada"] as const;
 const emptyProfile: CandidateProfile = { experience: "", skills: "", role: "", markets: [], cvProfile: null };
@@ -21,6 +22,7 @@ export function CandidateDashboard({ profile, initialSaved }: { profile: Candida
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const cvUpload = useRef<HTMLInputElement>(null);
+  const verification = useTurnstile("cv_upload");
 
   async function saveProfile(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -40,16 +42,18 @@ export function CandidateDashboard({ profile, initialSaved }: { profile: Candida
   }
 
   async function importCv(file: File) {
+    if (verification.waiting) return;
     setBusy("upload");
     setError("");
     setNotice("");
     try {
-      const cvProfile = await uploadCv(file);
+      const cvProfile = await uploadCv(file, verification.token);
       setDraft((current) => ({ ...current, ...profileForMatching(cvProfile), cvProfile }));
       setNotice("Review your extracted profile, then save it.");
     } catch (error) {
       setError(error instanceof Error && error.name !== "TimeoutError" ? error.message : "The upload didn’t finish. Try again.");
     } finally {
+      verification.reset();
       if (cvUpload.current) cvUpload.current.value = "";
       setBusy(null);
     }
@@ -126,10 +130,11 @@ export function CandidateDashboard({ profile, initialSaved }: { profile: Candida
               const file = event.target.files?.[0];
               if (file) void importCv(file);
             }} />
-            <button type="button" className="text-link" disabled={busy !== null} onClick={() => cvUpload.current?.click()}>
+            <button type="button" className="text-link" disabled={busy !== null || verification.waiting} onClick={() => cvUpload.current?.click()}>
               {busy === "upload" ? "Extracting your profile…" : draft.cvProfile ? "Replace from a CV" : "Build profile from a CV"}
             </button>
             <p>Text-based PDF, up to 5 MB and 20 pages.</p>
+            {verification.challenge}
           </div>
           <form className="onboarding-form" onSubmit={saveProfile}>
             <label>Target role<input value={draft.role} onChange={(event) => setDraft({ ...draft, role: event.target.value })} maxLength={100} required /></label>

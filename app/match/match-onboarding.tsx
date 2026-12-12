@@ -4,6 +4,7 @@ import { useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { uploadCv } from "@/lib/cv-client";
 import { profileForMatching, type CvProfile } from "@/lib/cv-profile";
 import { MatchResults, type MatchResult } from "./match-results";
+import { useTurnstile } from "../turnstile-challenge";
 
 const markets = ["UK", "Europe", "US", "Canada"];
 const storageKey = "my-job-agent.guest-profile";
@@ -51,6 +52,8 @@ function OnboardingForm() {
   const [error, setError] = useState("");
   const [storageError, setStorageError] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadVerification = useTurnstile(step === "profile" && entry === "upload" ? "cv_upload" : null);
+  const matchVerification = useTurnstile(step === "preferences" ? "match" : null);
 
   function updateDraft(next: Draft) {
     setDraft(next);
@@ -65,16 +68,18 @@ function OnboardingForm() {
   }
 
   async function upload(file: File) {
+    if (uploadVerification.waiting) return;
     setError("");
     setUploading(true);
     try {
-      const cvProfile = await uploadCv(file);
+      const cvProfile = await uploadCv(file, uploadVerification.token);
       updateDraft({ ...draft, source: "pdf", cvProfile, ...profileForMatching(cvProfile) });
       setStep("preferences");
     } catch (error) {
       setError(error instanceof Error && error.name !== "TimeoutError"
         ? error.message : "Building your profile took too long. Try again or enter your experience manually.");
     } finally {
+      uploadVerification.reset();
       setUploading(false);
       if (fileInput.current) fileInput.current.value = "";
     }
@@ -92,6 +97,7 @@ function OnboardingForm() {
 
   async function findMatches(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (matchVerification.waiting) return;
     if (!draft.role.trim() || !draft.markets.length) {
       setError("Enter a target role and select at least one hiring market.");
       return;
@@ -101,7 +107,10 @@ function OnboardingForm() {
     try {
       const response = await fetch("/api/matches", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...(matchVerification.token ? { "X-Turnstile-Token": matchVerification.token } : {}),
+        },
         body: JSON.stringify({ experience: draft.experience, skills: draft.skills, role: draft.role, markets: draft.markets }),
         signal: AbortSignal.timeout(60_000),
       });
@@ -123,6 +132,8 @@ function OnboardingForm() {
         ? "Matching took longer than expected. Try again."
         : "Matching didn’t finish. Try again.");
       setStep("preferences");
+    } finally {
+      matchVerification.reset();
     }
   }
 
@@ -154,7 +165,8 @@ function OnboardingForm() {
                 <div className="upload-icon" aria-hidden="true">↑</div>
                 <h2>{uploading ? "Reading your CV" : "Upload a CV"}</h2>
                 <p role="status">{uploading ? "We’re turning your work history, skills and education into a profile." : "Text-based PDF, up to 5 MB and 20 pages."}</p>
-                <button type="button" className="job-button" disabled={uploading} onClick={() => fileInput.current?.click()}>
+                {uploadVerification.challenge}
+                <button type="button" className="job-button" disabled={uploading || uploadVerification.waiting} onClick={() => fileInput.current?.click()}>
                   {uploading ? "Reading PDF…" : "Choose a PDF"}
                 </button>
                 <small>We discard the PDF after processing.</small>
@@ -200,8 +212,9 @@ function OnboardingForm() {
               </div>
               <p>Worldwide vacancies are included automatically.</p>
             </fieldset>
+            {matchVerification.challenge}
             <div className="form-actions">
-              <button type="submit" className="job-button">Find my matches</button>
+              <button type="submit" className="job-button" disabled={matchVerification.waiting}>Find my matches</button>
               <button type="button" className="text-link" onClick={() => { setError(""); setStep("profile"); }}>Back to profile</button>
             </div>
           </form>

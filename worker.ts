@@ -6,9 +6,12 @@ import { getChatVacancy } from "./lib/agents/vacancy-context";
 export { VacancyChatAgent } from "./lib/agents/vacancy-chat-agent";
 export { VacancyIngestionWorkflow } from "./lib/vacancy-ingestion-workflow";
 
-type WorkerBindings = VacancyChatBindings & { DB: D1Database };
+type WorkerBindings = VacancyChatBindings & { DB: D1Database; VACANCY_INGESTION: Workflow };
 
 export default {
+  async scheduled(controller: ScheduledController, env: WorkerBindings) {
+    await env.VACANCY_INGESTION.create({ id: `catalogue-${controller.scheduledTime}` });
+  },
   async fetch(request: Request, env: WorkerBindings, ctx: ExecutionContext) {
     const chat = await routeVacancyChatRequest(request, env, async (chatRequest, vacancyId) => {
       const session = await getSession(chatRequest.headers);

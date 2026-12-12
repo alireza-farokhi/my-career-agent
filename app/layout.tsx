@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
+import { env } from "cloudflare:workers";
 import { Geist, Geist_Mono, Instrument_Serif } from "next/font/google";
 import "./globals.css";
+import { TurnstileProvider } from "./turnstile-challenge";
 
 const geistSans = Geist({
   variable: "--font-geist-sans",
@@ -29,7 +31,11 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} ${instrumentSerif.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        <TurnstileProvider siteKey={(env as { TURNSTILE_SITE_KEY?: string }).TURNSTILE_SITE_KEY ?? ""}>
+          {children}
+        </TurnstileProvider>
+      </body>
     </html>
   );
 }
