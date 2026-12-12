@@ -1,36 +1,34 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# My Job Agent
 
-## Getting Started
+My Job Agent helps remote tech job seekers find eligible vacancies and prepare for their next role. The [implementation plan](docs/implementation-plan.md) covers the MVP scope and milestones.
 
-First, run the development server:
+## Development
 
-```bash
+Use the Node version in `.nvmrc`, then install dependencies and start the local Worker.
+
+```sh
+npm ci
+npm run db:migrate:local
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+The app uses vinext and Cloudflare's Vite plugin. Open the localhost URL printed at startup.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+- `npm run db:migrate:local` applies the checked-in SQL migrations to the D1 database used by `npm run dev`. The development database ID and script target must match.
+- In the gitignored `.dev.vars` file, set `BETTER_AUTH_URL` to the app's exact origin and `BETTER_AUTH_SECRET` to a randomly generated value. Restart the dev server after editing the file. The Cloudflare Vite plugin uses `.dev.vars` when both it and `.env` exist. For deployment, configure both values as Worker secret bindings.
+- The `AI` binding uses remote Workers AI when running locally. Live inference requires a connected Cloudflare account.
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+To try live matching locally, run the D1 migrations, then open `/cdn-cgi/local/explorer` on the development server. Under Workflows, run `my-job-agent-vacancy-ingestion` and wait for it to complete. Return to the app and select **Find my matches**. On the deployed Worker, the catalogue refreshes every six hours.
 
-## Learn More
+```sh
+npm run lint
+npx tsc --noEmit
+npm run build
+npm run start
+```
 
-To learn more about Next.js, take a look at the following resources:
+## Deployment
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+In Cloudflare Workers Builds, set the production branch to `main`, the build command to `npm run build`, and the deploy command to `npm run deploy`. Set `D1_DATABASE_ID` in the production build environment to the UUID of the provisioned production D1 database. The deploy command applies pending migrations to that database before releasing the Worker. The deployed Worker binds the same database as `DB`. A migration failure stops deployment.
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Configure the auth bindings for the hosted Worker. Preview deployments need their own database and deploy configuration before enabling previews.

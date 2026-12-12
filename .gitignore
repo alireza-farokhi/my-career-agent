@@ -39,3 +39,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# vinext and local Workers
+/dist/
+/.vinext/
+/.cloudflare/
+.dev.vars*

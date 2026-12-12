@@ -3,24 +3,47 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start",
-    "lint": "eslint"
+    "dev": "vite dev",
+    "build": "vite build",
+    "start": "vite preview",
+    "lint": "eslint",
+    "deploy": "cf d1 migrations apply \"$D1_DATABASE_ID\" && vinext-cloudflare deploy",
+    "dev:next": "next dev",
+    "db:migrate:local": "cf d1 migrations apply 48adce23-3cf4-4ae6-bfd1-4ac1d66f70bb --local"
   },
   "dependencies": {
+    "@ai-sdk/react": "^4.0.200",
+    "@cloudflare/ai-chat": "^0.12.6",
+    "@vinext/cloudflare": "^1.5.1",
+    "agents": "^0.36.0",
+    "ai": "^7.1.4",
+    "better-auth": "^1.7.30",
     "next": "16.5.1",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "react-server-dom-webpack": "^19.3.1",
+    "unpdf": "^3.0.0",
+    "vinext": "^1.4.8"
   },
   "devDependencies": {
+    "@cloudflare/vite-plugin": "^2.0.3",
+    "@cloudflare/workers-types": "^5.20261208.1",
+    "@tailwindcss/postcss": "^4.3.5",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@vitejs/plugin-react": "^6.3.1",
+    "@vitejs/plugin-rsc": "^0.5.41",
+    "cf": "^1.1.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vite": "^8.3.0"
+  },
+  "type": "module",
+  "engines": {
+    "node": "^24.22.0"
   }
 }
