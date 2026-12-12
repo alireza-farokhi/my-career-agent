@@ -7,6 +7,7 @@
     "build": "vite build",
     "start": "vite preview",
     "lint": "eslint",
+    "test:security": "npm run build && node --test tests/security.test.mjs",
     "deploy": "cf d1 migrations apply \"$D1_DATABASE_ID\" && vinext-cloudflare deploy",
     "dev:next": "next dev",
     "db:migrate:local": "cf d1 migrations apply 48adce23-3cf4-4ae6-bfd1-4ac1d66f70bb --local"
@@ -38,6 +39,7 @@
     "cf": "^1.1.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
+    "miniflare": "^5.20261208.1",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
     "vite": "^8.3.0"

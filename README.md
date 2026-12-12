@@ -32,3 +32,7 @@ npm run start
 In Cloudflare Workers Builds, set the production branch to `main`, the build command to `npm run build`, and the deploy command to `npm run deploy`. Set `D1_DATABASE_ID` in the production build environment to the UUID of the provisioned production D1 database. The deploy command applies pending migrations to that database before releasing the Worker. The deployed Worker binds the same database as `DB`. A migration failure stops deployment.
 
 Configure the auth bindings for the hosted Worker. Preview deployments need their own database and deploy configuration before enabling previews.
+
+## Security checks
+
+Run `npm run test:security` to build and test the Worker with isolated local D1 and Durable Objects. The suite uses generated test credentials and denies outbound requests. See the [deployment security checks](docs/security-checks.md) for controls that require a Cloudflare environment.
